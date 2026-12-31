@@ -1,9 +1,12 @@
 [build]
-builder = "NIXPACKS"
+builder = "RAILPACK"
 buildCommand = "npm run build"
+# Yalnızca oyun değişince yeniden kur: her kurulum süren oyunları bitirir.
+watchPatterns = ["src/**", "public/**", "package.json", "package-lock.json", "tsconfig.json", "railway.toml"]
 
 [deploy]
 startCommand = "npm start"
 healthcheckPath = "/health"
+healthcheckTimeout = 120
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 10

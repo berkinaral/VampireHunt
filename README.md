@@ -1,8 +1,20 @@
 # Vampir Köylü
 
-Arkadaşlarla aynı masada oynanan Vampir Köylü için otomatik anlatıcı. Anlatıcılığı telefon yapar, böylece kimse oyunun dışında kalmaz.
+<p align="center">
+  <a href="https://vampirehunt-production.up.railway.app"><img src="docs/qr.png" width="280" alt="Oyunu telefonda açan QR kodu"></a><br>
+  <b>Telefonunun kamerasıyla okut ve oyna.</b><br>
+  <a href="https://vampirehunt-production.up.railway.app">vampirehunt-production.up.railway.app</a>
+</p>
 
-Uygulama kurmak gerekmez. Bir kişi köyü kurar, diğerleri QR kodu okutup adını yazar.
+1. Bir kişi bu kodu okutur ve **Yeni köy kur**'a basar.
+2. Telefonunda o oyuna özel bir QR ve 4 harfli kod çıkar.
+3. Diğerleri o QR'ı okutur ya da kodu yazar. Herkes aynı köyde.
+
+Uygulama indirmek ya da aynı Wi-Fi'da olmak gerekmez. Bir süre kimse oynamadıysa ilk açılış biraz sürebilir.
+
+## Oyun hakkında
+
+Arkadaşlarla aynı masada oynanan Vampir Köylü için otomatik anlatıcı. Anlatıcılığı telefon yapar, böylece kimse oyunun dışında kalmaz.
 
 ## Nasıl işler
 
@@ -20,7 +32,7 @@ Tablet, bilgisayar ya da televizyonda `/masa/KOD` açılırsa ortak ekran olur v
 
 ## Çalıştırma
 
-Node 20 veya üstü gerekir.
+Node 22 gerekir.
 
 ```bash
 npm install
