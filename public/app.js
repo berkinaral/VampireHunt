@@ -50,6 +50,7 @@ let lastPhase = null;
 let lastTick = null;
 let wakeLock = null;
 let justUnlocked = false;
+let rulesInFlight = 0; // sunucuya giden ama henüz onaylanmayan ayar sayısı
 
 const socket = io({ transports: ['websocket', 'polling'] });
 
@@ -86,6 +87,8 @@ socket.on('disconnect', () => { if (state) toast('Bağlantı koptu, yeniden bağ
 socket.on('state', (s) => {
   offset = s.now - Date.now();
   const before = state;
+  // Hızlı dokunuşlarda eski ayarla gelen yanıt ekrandakini geri almasın.
+  if (rulesInFlight > 1 && before) s.settings = before.settings;
   state = s;
   if (s.phase === 'reveal' && before?.phase !== 'reveal') seenRole = false;
   const step = s.phase + (s.runoff ? '2' : '');
@@ -97,12 +100,13 @@ socket.on('state', (s) => {
   }
   if (s.say.id !== lastSay) {
     // Sayfa yenilenince eski cümleyi baştan okuma.
-    if (lastSay && s.say.text && voiceOn()) Narrator.say(s.say.text, s.phase);
+    if (lastSay && s.say.text && voiceOn()) Narrator.say(s.say.parts, s.phase);
     lastSay = s.say.id || lastSay;
   }
   // Bir sonraki köy aynı ayarlarla açılsın.
   if (isHost() && s.phase === 'lobby') store.set('ayar', JSON.stringify(s.settings));
   lastPhase = step;
+  if (voiceOn()) Narrator.prepare(s.players.map((p) => p.name));
   keepAwake();
   render();
 });
@@ -491,7 +495,7 @@ function tick() {
   if (left === 10 && lastTick !== state.deadline && last) {
     lastTick = state.deadline;
     navigator.vibrate?.(60);
-    if (voiceOn()) Narrator.say('Son on saniye.');
+    if (voiceOn()) Narrator.say([{ t: 'On saniye kaldı.' }]);
   }
 }
 setInterval(tick, 250);
@@ -507,6 +511,13 @@ async function enter(event, data) {
   setSeat({ code: r.code, token: r.token });
   urlCode = r.code;
   history.replaceState(null, '', `/o/${r.code}`);
+}
+
+function setRule(patch) {
+  Object.assign(state.settings, patch);
+  render();
+  rulesInFlight++;
+  send('settings', patch).then(() => { rulesInFlight--; if (state) render(); });
 }
 
 const actions = {
@@ -548,15 +559,22 @@ const actions = {
     store.set('ses', voicePref);
     if (!on) Narrator.stop();
     else {
-      Narrator.say(state.say.text || 'Anlatıcı hazır.');
-      if (!Narrator.hasTurkish) toast('Bu cihazda Türkçe ses bulunamadı, telaffuz bozuk olabilir.');
+      Narrator.say(state.say.text ? state.say.parts : [{ t: 'Merhaba. Bu akşam köyün anlatıcısı benim.' }]);
     }
     render();
   },
-  step: (d) => send('settings', { [d.id]: Number(d.v) }),
-  pace: (d) => send('settings', PACES[d.v][1]),
-  toggle: (d) => send('settings', { [d.v]: !state.settings[d.v] }),
-  select: (d) => send('select', { target: d.id }),
+  step: (d) => setRule({ [d.id]: Number(d.v) }),
+  pace: (d) => setRule(PACES[d.v][1]),
+  toggle: (d) => setRule({ [d.v]: !state.settings[d.v] }),
+  select(d) {
+    // Sunucu uzakta olabilir: dokunuş hemen görünsün, sunucu reddederse geri alınır.
+    const before = state.me.pick;
+    state.me.pick = d.id;
+    render();
+    send('select', { target: d.id }).then((r) => {
+      if (r.error && state?.me?.pick === d.id) { state.me.pick = before; render(); }
+    });
+  },
   next: () => send('next', { step: state.say.id }),
 };
 for (const e of ['start', 'again', 'ready', 'confirm', 'extend']) actions[e] = () => send(e);

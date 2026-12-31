@@ -66,7 +66,7 @@ const LIMITS = {
   introSeconds: [0, 900], nightSeconds: [15, 120], daySeconds: [30, 900], voteSeconds: [15, 180],
 } as const;
 const REVEAL_SECONDS = 60;
-const DAWN_SECONDS = 14;
+const DAWN_SECONDS = 16;
 const VERDICT_SECONDS = 18;
 /** Herkes hemen seçse bile gece bundan kısa sürmez; hız ipucu olmasın. */
 const MIN_NIGHT_SECONDS = 10;
@@ -104,7 +104,7 @@ export class Game {
   touchedAt: number;
 
   private phaseStart = 0;
-  private narration = { id: 0, text: '' };
+  private narration = { id: 0, ...say.silence() };
   private spotlight: string | null = null; // şafakta/kararda öne çıkan oyuncu
   private log: RoundLog[] = [];
   private runoff: string[] | null = null; // ikinci oylamanın adayları
@@ -234,7 +234,7 @@ export class Game {
     for (const p of this.players) Object.assign(p, freshRoundState());
     this.winner = null;
     this.round = 0;
-    this.enter('lobby', 0, '');
+    this.enter('lobby', 0, say.silence());
   }
 
   // ---------- oyuncu hareketleri ----------
@@ -520,11 +520,11 @@ export class Game {
   private find(id: string | null) { return this.players.find((p) => p.id === id); }
   private alive() { return this.players.filter((p) => p.alive); }
 
-  private enter(phase: Phase, seconds: number, text: string): void {
+  private enter(phase: Phase, seconds: number, spoken: say.Narration): void {
     this.phase = phase;
     this.phaseStart = this.now();
     this.deadline = seconds ? this.phaseStart + seconds * 1000 : 0;
-    this.narration = { id: this.narration.id + 1, text };
+    this.narration = { id: this.narration.id + 1, ...spoken };
   }
 
   private clearPicks(): void {

@@ -49,6 +49,10 @@ npx playwright install chromium               # bir kez
 npx tsc && node test/browser.mjs              # 7 telefon ve masa ekranıyla gerçek oyun
 ```
 
+## Anlatıcının sesi
+
+Ses, ücretsiz ve açık bir yapay zekâ modeliyle ([Supertonic 3](https://github.com/supertone-inc/supertonic), Supertone Inc.) önceden kaydedildi; kayıtlar `public/ses` klasöründe. Oyun sırasında dış servis kullanılmaz. Cümleler `src/narration.ts`, okunabilen adlar `scripts/adlar.txt` içinde. İkisinden biri değişince `scripts/ses.py` yeniden çalıştırılır.
+
 ## Yayına alma
 
 Railway depoyu `railway.toml` ile kurar (`npm run build`, `npm start`, `/health`). Veritabanı yoktur, oyunlar bellekte durur: sunucu yeniden başlarsa süren oyunlar biter. Tek kopya çalıştırılmalıdır.

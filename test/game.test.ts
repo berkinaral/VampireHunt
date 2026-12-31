@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { allLines } from '../src/narration';
 import { BLANK, Game, Role, autoVampires } from '../src/game';
 
 function setup(roles: Role[], patch = {}) {
@@ -166,7 +169,7 @@ test('kapalı oylamada kimin oy verdiği gitmez, rol gizliyse açıklanmaz', () 
   assert.ok(v.votes!.every((x) => x.voter === null));
   assert.equal(v.votes!.filter((x) => x.target === ps[1].id).length, 5);
   assert.equal(v.players[1].role, null);
-  assert.match(v.say.text, /sır olarak/);
+  assert.match(v.say.text, /bir sır/);
 });
 
 test('ilk tartışma: geceden önce gelir, oylama yapılmadan geceye geçilir', () => {
@@ -211,6 +214,16 @@ test('bir kişi boş oylarla eşitse yeniden oylanmaz', () => {
   act(0, 1); act(2, 1); act(1, BLANK); act(3, BLANK);
   assert.equal(g.phase, 'verdict');
   assert.ok(ps[1].alive);
+});
+
+test('her anlatım cümlesinin ses kaydı var', () => {
+  const dir = path.join(__dirname, '..', '..', 'public', 'ses');
+  const book = JSON.parse(readFileSync(path.join(dir, 'liste.json'), 'utf8'));
+  for (const line of [...allLines(), 'On saniye kaldı.', 'Merhaba. Bu akşam köyün anlatıcısı benim.']) {
+    assert.ok(book.cumle[line], `kaydı yok: ${line} (scripts/ses.py çalıştır)`);
+  }
+  for (const f of [...Object.values(book.cumle), ...Object.values(book.ad)]) assert.ok(existsSync(path.join(dir, f as string)), String(f));
+  assert.ok(book.ad['ışık'] && book.ad['ayşe'] && book.ad['mehmet ali']);
 });
 
 test('2000 rastgele oyun hatasız biter', () => {

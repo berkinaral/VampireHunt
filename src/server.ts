@@ -50,6 +50,11 @@ app.get('/qr/:code.svg', async (req, res) => {
   res.type('svg').set('Cache-Control', 'no-store').send(svg);
 });
 
+// Kayıtların adı içeriğine bağlıdır, tarayıcı bir daha sormasın.
+app.use('/ses', (req, res, next) => {
+  if (req.path.endsWith('.mp3')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  next();
+}, express.static(path.join(PUBLIC, 'ses'), { cacheControl: false, fallthrough: false }));
 app.use(express.static(PUBLIC));
 app.get(['/o/:code', '/masa/:code'], (_req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.use((_req, res) => res.redirect('/'));
