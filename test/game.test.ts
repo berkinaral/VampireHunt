@@ -149,7 +149,9 @@ test('2000 rastgele oyun hatasız biter', () => {
       assert.ok(step < 500, 'oyun bitmiyor');
       for (const p of ps) {
         if (Math.random() < 0.1) continue;
-        const target = ps[Math.floor(Math.random() * count)].id;
+        // Çoğunlukla yaşayanlardan, arada bir ölülerden de seç (reddedilmeli).
+        const pool = Math.random() < 0.9 ? ps.filter((q) => q.alive) : ps;
+        const target = pool[Math.floor(Math.random() * pool.length)].id;
         try { g.select(p.id, target); g.confirm(p.id); } catch { /* geçersiz seçim */ }
         g.viewFor(p.id);
       }
