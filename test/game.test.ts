@@ -85,7 +85,7 @@ test('vampirler sayıca eşitlenince kazanır; soytarı kovulursa kazanır', () 
 });
 
 test('+30 saniye gerçekten süre ekler; yarıdan fazlası hazırsa oylama başlar', () => {
-  const { g, ps, host, wait, toNight } = setup([V, K, K, K, K], { pace: 'hizli' });
+  const { g, ps, host, wait, toNight } = setup([V, K, K, K, K], { daySeconds: 90 });
   toNight(); wait(60); g.next(host);
   assert.equal(g.phase, 'day');
   g.extend(host);
@@ -135,15 +135,51 @@ test('vampir vampiri ısıramaz, ölü oynayamaz, muhtar olmayan yönetemez', ()
   assert.ok(g.viewFor(ps[2].id).me!.ghost);
 });
 
+test('ayarlar: sayılar sınırda kalır, sığmayan rollerle oyun başlamaz', () => {
+  const g = new Game('TEST');
+  const [a] = Array.from({ length: 6 }, (_, i) => g.addPlayer(`P${i}`));
+  g.updateSettings(a.id, { vampires: 99, daySeconds: 1, doktor: 1.5, voteSeconds: 'x' } as any);
+  assert.deepEqual([g.settings.vampires, g.settings.daySeconds, g.settings.doktor, g.settings.voteSeconds], [6, 30, 1, 45]);
+  g.updateSettings(a.id, { vampires: 3 });
+  assert.equal(g.playersNeeded(), 7);
+  assert.throws(() => g.start(a.id), /en az 7/);
+  g.updateSettings(a.id, { vampires: 1, doktor: 3, gozcu: 2, soytari: 2 });
+  assert.equal(g.playersNeeded(), 8);
+});
+
+test('birden çok doktor ve gözcü ayrı ayrı çalışır', () => {
+  const { g, ps, wait, act, toNight } = setup([V, D, D, G, G, K, K]);
+  toNight();
+  act(0, 5); act(1, 1); act(2, 5); act(3, 0); act(4, 6);
+  wait(60);
+  assert.ok(ps[5].alive);
+  assert.match(ps[3].notes[0], /P0 VAMPİR/);
+  assert.match(ps[4].notes[0], /P6 vampir değil/);
+});
+
+test('kapalı oylamada kimin oy verdiği gitmez, rol gizliyse açıklanmaz', () => {
+  const { g, ps, wait, act, toNight, toVote } = setup([V, K, K, K, K, K], { openVotes: false, revealRoles: false, calmFirstNight: true });
+  toNight(); wait(60); toVote();
+  act(0, 1); for (const i of [2, 3, 4, 5]) act(i, 1); act(1, 0);
+  const v = g.viewFor(ps[2].id);
+  assert.equal(v.phase, 'verdict');
+  assert.ok(v.votes!.every((x) => x.voter === null));
+  assert.equal(v.votes!.filter((x) => x.target === ps[1].id).length, 5);
+  assert.equal(v.players[1].role, null);
+  assert.match(v.say.text, /sır olarak/);
+});
+
 test('2000 rastgele oyun hatasız biter', () => {
   const wins: Record<string, number> = {};
   for (let n = 0; n < 2000; n++) {
     let t = 0;
     const g = new Game('TEST', () => t);
-    const count = 4 + (n % 17);
-    const ps = Array.from({ length: count }, (_, i) => g.addPlayer(`P${i}`));
-    g.updateSettings(ps[0].id, { soytari: n % 2 === 0, vampires: n % 5, calmFirstNight: n % 3 === 0 });
+    const ps = [g.addPlayer('P0')];
+    g.updateSettings(ps[0].id, { soytari: n % 3, vampires: n % 5, doktor: n % 4, gozcu: (n >> 2) % 4, calmFirstNight: n % 3 === 0 });
+    const count = Math.max(g.playersNeeded(), 4 + (n % 17));
+    while (ps.length < count) ps.push(g.addPlayer(`P${ps.length}`));
     g.start(ps[0].id);
+    for (const r of ['doktor', 'gozcu', 'soytari'] as const) assert.equal(ps.filter((p) => p.role === r).length, g.settings[r]);
     assert.ok(ps.filter((p) => p.role === 'vampir').length < count / 2);
     for (let step = 0; g.phase !== 'over'; step++) {
       assert.ok(step < 500, 'oyun bitmiyor');

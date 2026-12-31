@@ -136,10 +136,11 @@ io.on('connection', (socket) => {
       broadcast(seat.game);
     });
 
-  on('create', ({ name }) => {
+  on('create', ({ name, settings }) => {
     if (rooms.size >= MAX_ROOMS) throw new GameError('Şu an çok fazla köy var. Biraz sonra dene.');
     const game = new Game(newCode());
     const p = game.addPlayer(name);
+    if (settings && typeof settings === 'object') game.updateSettings(p.id, settings);
     rooms.set(game.code, game);
     sit(socket, game, p.id);
     return { code: game.code, token: p.token };

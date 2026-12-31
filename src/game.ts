@@ -10,16 +10,18 @@ import * as say from './narration';
 export type Phase = 'lobby' | 'reveal' | 'night' | 'dawn' | 'day' | 'vote' | 'verdict' | 'over';
 export type Role = 'vampir' | 'koylu' | 'doktor' | 'gozcu' | 'soytari';
 export type Winner = 'vampir' | 'koy' | 'soytari';
-export type Pace = 'hizli' | 'normal' | 'uzun';
 
 export interface Settings {
   vampires: number; // 0 = otomatik
-  doktor: boolean;
-  gozcu: boolean;
-  soytari: boolean;
-  pace: Pace;
+  doktor: number;
+  gozcu: number;
+  soytari: number;
+  nightSeconds: number;
+  daySeconds: number;
+  voteSeconds: number;
   revealRoles: boolean; // ölenin rolü açıklansın mı
   calmFirstNight: boolean; // ilk gece kimse ölmesin
+  openVotes: boolean; // kimin kime oy verdiği oyun sürerken görünsün mü
 }
 
 interface Player {
@@ -42,8 +44,8 @@ interface Player {
 interface RoundLog {
   round: number;
   bitten: string | null;
-  protected: string | null;
-  checked: string | null;
+  protected: string[];
+  checked: string[];
   died: string | null;
   votes: { voter: string; target: string | null }[];
   hanged: string | null;
@@ -53,11 +55,11 @@ export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 20;
 export const BLANK = 'bos';
 
-const PACES: Record<Pace, { night: number; day: number; vote: number }> = {
-  hizli: { night: 25, day: 90, vote: 30 },
-  normal: { night: 40, day: 180, vote: 45 },
-  uzun: { night: 60, day: 300, vote: 60 },
-};
+/** Muhtarın değiştirebildiği sayılar: [en az, en çok]. */
+const LIMITS = {
+  vampires: [0, 6], doktor: [0, 3], gozcu: [0, 3], soytari: [0, 2],
+  nightSeconds: [15, 120], daySeconds: [30, 900], voteSeconds: [15, 180],
+} as const;
 const REVEAL_SECONDS = 60;
 const DAWN_SECONDS = 14;
 const VERDICT_SECONDS = 18;
@@ -80,12 +82,15 @@ export class Game {
   hostId = '';
   settings: Settings = {
     vampires: 0,
-    doktor: true,
-    gozcu: true,
-    soytari: false,
-    pace: 'normal',
+    doktor: 1,
+    gozcu: 1,
+    soytari: 0,
+    nightSeconds: 40,
+    daySeconds: 180,
+    voteSeconds: 45,
     revealRoles: true,
     calmFirstNight: false,
+    openVotes: true,
   };
   winner: Winner | null = null;
   tables = 0; // bağlı masa ekranı sayısı
@@ -166,29 +171,41 @@ export class Game {
     this.requireHost(by);
     this.requirePhase('lobby');
     const s = this.settings;
-    if (Number.isInteger(patch?.vampires)) s.vampires = Math.max(0, Math.min(6, patch.vampires!));
-    if (patch?.pace && Object.hasOwn(PACES, patch.pace)) s.pace = patch.pace;
-    for (const k of ['doktor', 'gozcu', 'soytari', 'revealRoles', 'calmFirstNight'] as const) {
+    for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
+      const v = patch?.[k];
+      if (Number.isInteger(v)) s[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v!));
+    }
+    for (const k of ['revealRoles', 'calmFirstNight', 'openVotes'] as const) {
       if (typeof patch?.[k] === 'boolean') s[k] = patch[k]!;
     }
   }
 
   vampireCount(n = this.players.length): number {
-    const max = Math.max(1, Math.floor((n - 1) / 2));
-    return Math.min(max, this.settings.vampires || autoVampires(n));
+    return this.settings.vampires || autoVampires(n);
+  }
+
+  /** Seçilen rollerin sığdığı ve vampirlerin azınlıkta kaldığı en küçük köy. */
+  playersNeeded(): number {
+    const s = this.settings;
+    let n = MIN_PLAYERS;
+    for (;; n++) {
+      const v = this.vampireCount(n);
+      if (v * 2 < n && v + s.doktor + s.gozcu + s.soytari <= n) return n;
+    }
   }
 
   start(by: string): void {
     this.requireHost(by);
     this.requirePhase('lobby');
-    if (this.players.length < MIN_PLAYERS) throw new GameError(`Başlamak için en az ${MIN_PLAYERS} kişi gerek.`);
+    const needed = this.playersNeeded();
+    if (this.players.length < needed) throw new GameError(`Bu ayarlarla en az ${needed} kişi gerek.`);
     const away = this.players.filter((p) => !p.connected).map((p) => p.name);
     if (away.length) throw new GameError(`Bağlı olmayan var: ${away.join(', ')}. Bekle ya da evine dokunup çıkar.`);
 
     const roles: Role[] = Array(this.vampireCount()).fill('vampir');
-    if (this.settings.doktor) roles.push('doktor');
-    if (this.settings.gozcu) roles.push('gozcu');
-    if (this.settings.soytari) roles.push('soytari');
+    for (const r of ['doktor', 'gozcu', 'soytari'] as const) {
+      for (let i = 0; i < this.settings[r]; i++) roles.push(r);
+    }
     while (roles.length < this.players.length) roles.push('koylu');
     this.shuffle(roles);
     this.players.forEach((p, i) => Object.assign(p, freshRoundState(), { role: roles[i] }));
@@ -306,10 +323,10 @@ export class Game {
         return this.endNight();
       case 'dawn':
         for (const p of this.players) p.ready = false;
-        return this.enter('day', PACES[this.settings.pace].day, say.day(this.rng));
+        return this.enter('day', this.settings.daySeconds, say.day(this.rng));
       case 'day':
         this.clearPicks();
-        return this.enter('vote', PACES[this.settings.pace].vote, say.vote(this.rng));
+        return this.enter('vote', this.settings.voteSeconds, say.vote(this.rng));
       case 'vote':
         return this.endVote();
     }
@@ -319,8 +336,8 @@ export class Game {
     this.round++;
     this.spotlight = null;
     this.clearPicks();
-    this.log.push({ round: this.round, bitten: null, protected: null, checked: null, died: null, votes: [], hanged: null });
-    this.enter('night', PACES[this.settings.pace].night, say.night(this.round, this.rng));
+    this.log.push({ round: this.round, bitten: null, protected: [], checked: [], died: null, votes: [], hanged: null });
+    this.enter('night', this.settings.nightSeconds, say.night(this.round, this.rng));
   }
 
   private endNight(): void {
@@ -329,21 +346,21 @@ export class Game {
 
     // Süre dolduysa onaylanmamış seçimler de geçerli.
     const bites = alive.filter((p) => p.role === 'vampir' && p.pick).map((p) => p.pick!);
-    const doctor = alive.find((p) => p.role === 'doktor');
-    const seer = alive.find((p) => p.role === 'gozcu');
-    if (doctor) {
-      doctor.lastProtected = doctor.pick;
-      log.protected = doctor.pick;
-    }
-    if (seer?.pick && !seer.confirmed) this.look(seer);
-    log.checked = seer?.pick ?? null;
     for (const p of alive) {
+      if (p.role === 'doktor') {
+        p.lastProtected = p.pick;
+        if (p.pick) log.protected.push(p.pick);
+      }
+      if (p.role === 'gozcu' && p.pick) {
+        if (!p.confirmed) this.look(p);
+        log.checked.push(p.pick);
+      }
       if (p.role === 'koylu' || p.role === 'soytari') this.scoreGuess(p, p.pick);
     }
 
     const calm = this.settings.calmFirstNight && this.round === 1;
     log.bitten = calm ? null : this.mostPicked(bites, true);
-    const saved = log.bitten !== null && log.bitten === log.protected;
+    const saved = log.bitten !== null && log.protected.includes(log.bitten);
     const victim = saved ? undefined : this.find(log.bitten);
     if (victim) {
       victim.alive = false;
@@ -419,9 +436,8 @@ export class Game {
       hostId: this.hostId,
       settings: this.settings,
       tables: this.tables,
-      minPlayers: MIN_PLAYERS,
+      needed: this.playersNeeded(),
       vampires: this.vampireCount(Math.max(n, MIN_PLAYERS)),
-      maxVampires: Math.max(1, Math.floor((Math.max(n, MIN_PLAYERS) - 1) / 2)),
       say: this.narration,
       spotlight: this.phase === 'dawn' || this.phase === 'verdict' || over ? this.spotlight : null,
       players: this.players.map((p) => ({
@@ -437,7 +453,10 @@ export class Game {
         done: alive.filter((p) => (this.phase === 'night' || this.phase === 'vote' ? p.confirmed : p.ready)).length,
         total: alive.length,
       },
-      votes: this.phase === 'verdict' || (over && log) ? log.votes : null,
+      votes: this.phase !== 'verdict' ? null
+        : this.settings.openVotes ? log.votes
+        // Kapalı oylamada yalnızca sayılar: oy veren gizli, sıra da ipucu vermez.
+        : log.votes.map((v) => ({ voter: null, target: v.target })).sort((a, b) => String(a.target).localeCompare(String(b.target))),
       winner: this.winner,
       history: over ? this.log : null,
       bestNose: over ? this.bestNose() : null,

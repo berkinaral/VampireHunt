@@ -143,7 +143,9 @@ dd { margin: 0; }
 .adim { display: flex; align-items: center; gap: .25rem; font-weight: 800; }
 .adim button { width: 2.75rem; height: 2.75rem; border-radius: .5rem; background: var(--panel); font-size: 1.5rem; line-height: 1; }
 .adim button:disabled { opacity: .4; }
-.adim span { min-width: 6.25rem; text-align: center; }
+.adim { flex: none; }
+.adim span { min-width: 5.25rem; text-align: center; }
+.ayar .not { padding-top: .5rem; }
 .tempo { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; padding: .5rem 0; }
 .tempo button { min-height: 3.25rem; border-radius: .5rem; background: var(--panel); font-weight: 800; line-height: 1.15; }
 .tempo button small { font-weight: 500; }
@@ -170,7 +172,7 @@ body.acik { overflow: hidden; }
 .duyuru { font: 500 1.75rem/1.12 Gotik, serif; text-wrap: balance; }
 .oylar { list-style: none; padding: 0; }
 .oylar li { display: flex; justify-content: space-between; gap: 1rem; padding: .375rem 0; border-bottom: 1px solid var(--line); }
-.oylar b { font-weight: 800; }
+.oylar b { font-weight: 800; text-align: right; }
 .gece { padding: .625rem 0; border-bottom: 1px solid var(--line); }
 .uyari { background: var(--panel); padding: .75rem 1rem; border-radius: .5rem; display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
 .uyari button { font-weight: 800; text-decoration: underline; min-height: 2.75rem; flex: none; }

@@ -30,6 +30,22 @@ try {
     await p.fill('#ad', n);
     await p.click(code ? '[data-do=join]' : '[data-do=create]');
     await phase(p, 'lobby');
+    if (!code) {
+      // Kuran kişi önce kuralları belirler
+      const step = (k, dir) => p.click(`[data-do=step][data-id=${k}][aria-label*=${dir}]`);
+      await p.getByText('Oyunu kur').waitFor();
+      await shot(p, '03a-kur');
+      await step('soytari', 'artır');
+      await p.getByText('en az 5 kişi').or(p.getByText('en az 4 kişi')).waitFor();
+      await step('vampires', 'artır'); await step('vampires', 'artır');
+      await p.getByText('5 kişi', { exact: true }).waitFor();
+      await p.click('[data-do=pace][data-v="0"]');
+      await p.locator('[data-do=pace][data-v="0"][aria-pressed=true]').waitFor();
+      await p.click('[data-v=openVotes]');
+      await p.locator('[data-v=openVotes][aria-checked=false]').waitFor();
+      if (SHOTS) await p.screenshot({ path: `${SHOTS}/03a-kur-tam.png`, fullPage: true });
+      await p.click('[data-do=setupDone]');
+    }
     code ??= (await p.textContent('.buyuk-kod')).trim();
     pages.push(p);
   }
@@ -40,8 +56,7 @@ try {
   await phase(table, 'lobby');
   await shot(table, '10-masa-lobi');
   await shot(host, '03-lobi');
-  await host.click('[data-v=soytari]');
-  await host.click('[data-v=hizli]');
+  await pages[2].getByText('2 vampir, 1 doktor, 1 gözcü, 1 soytarı, 2 köylü').waitFor();
   if (SHOTS) await host.screenshot({ path: `${SHOTS}/03b-lobi-tam.png`, fullPage: true });
   await host.click('[data-do=start]');
   await phase(host, 'reveal');
