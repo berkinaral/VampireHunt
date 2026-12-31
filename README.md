@@ -1,149 +1,49 @@
-# 🦇 Vampire Hunt - Mobile Social Deduction Game
+# Vampir Köylü
 
-A real-time multiplayer social deduction game where friends can join the same room using a shared code. Players are randomly assigned roles (Vampire or Villager) and must work together (or against each other) to win!
+Arkadaşlarla aynı masada oynanan Vampir Köylü için otomatik anlatıcı. Anlatıcılığı telefon yapar, böylece kimse oyunun dışında kalmaz.
 
-## 🎮 Game Features
+Uygulama kurmak gerekmez. Bir kişi köyü kurar, diğerleri QR kodu okutup adını yazar.
 
-- **Room-based Multiplayer**: Create or join rooms with unique codes
-- **Automated Moderator**: No need for a human moderator - the app handles everything
-- **Role Assignment**: Random assignment of Vampires and Villagers
-- **Day/Night Cycles**: Strategic gameplay with different phases
-- **Voting System**: Democratic elimination during the day, vampire attacks at night
-- **Real-time Updates**: Live game state synchronization across all players
-- **Beautiful UI**: Dark vampire-themed interface optimized for mobile
+## Nasıl işler
 
-## 🏗️ Project Structure
+1. Köyü kuran kişi (muhtar) QR kodu gösterir, herkes kendi telefonundan girer.
+2. Herkes karta basılı tutup rolüne bakar.
+3. Gece **herkes** bir ev seçer. Köylüler vampir tahmini yapar, böylece ekrana dokunmak kimseyi ele vermez.
+4. Sabah anlatıcı ne olduğunu sesli okur. Yüz yüze tartışılır, sonra telefondan oy verilir.
+5. Vampirler bitince köy, vampirler kalanların yarısına ulaşınca vampirler kazanır.
 
-```
-VampireHunt/
-├── VampireHuntApp/        # React Native mobile app
-│   ├── src/
-│   │   ├── screens/       # UI screens
-│   │   ├── navigation/    # Navigation setup
-│   │   ├── types/         # TypeScript definitions
-│   │   └── services/      # API and Socket services
-│   ├── ios/               # iOS specific files
-│   └── android/           # Android specific files
-├── server/                # Node.js backend
-│   └── src/
-│       ├── controllers/   # Request handlers
-│       ├── services/      # Business logic
-│       └── types/         # Shared types
-└── memory-bank/           # Project documentation
-```
+4-20 kişi. Roller: Vampir, Köylü, Doktor, Gözcü, Soytarı.
 
-## 🚀 Getting Started
+Tablet, bilgisayar ya da televizyonda `/masa/KOD` açılırsa ortak ekran olur ve anlatımı o yapar.
 
-### Prerequisites
+## Çalıştırma
 
-- Node.js (v18+)
-- React Native development environment set up
-- iOS: Xcode (for Mac)
-- Android: Android Studio
-- Redis (for backend session management)
+Node 20 veya üstü gerekir.
 
-### Installation
-
-1. **Clone the repository**
 ```bash
-git clone <repository-url>
-cd VampireHunt
-```
-
-2. **Install mobile app dependencies**
-```bash
-cd VampireHuntApp
 npm install
-# iOS only:
-cd ios && pod install && cd ..
-```
-
-3. **Install server dependencies**
-```bash
-cd ../server
-npm install
-```
-
-### Running the Application
-
-#### Start the Backend Server
-```bash
-cd server
 npm run dev
 ```
 
-#### Run the Mobile App
+Terminalde yazan `http://192.168...:3000` adresini aynı Wi-Fi'daki telefonlarda aç. Yerel ağda (http) tarayıcılar ekranın açık kalmasına izin vermez; internete kurulan https sürümünde ekran kapanmaz.
 
-**iOS:**
+## Test
+
 ```bash
-cd VampireHuntApp
-npm run ios
+npm test                                      # kurallar, gizlilik, 2000 rastgele oyun
+npx playwright install chromium               # bir kez
+npx tsc && node test/browser.mjs              # 7 telefon ve masa ekranıyla gerçek oyun
 ```
 
-**Android:**
-```bash
-cd VampireHuntApp
-npm run android
-```
+## Yayına alma
 
-## 🎯 How to Play
+Railway depoyu `railway.toml` ile kurar (`npm run build`, `npm start`, `/health`). Veritabanı yoktur, oyunlar bellekte durur: sunucu yeniden başlarsa süren oyunlar biter. Tek kopya çalıştırılmalıdır.
 
-1. **Create or Join a Room**
-   - One player creates a room and shares the code
-   - Other players join using the room code
+## Dosyalar
 
-2. **Role Assignment**
-   - Once the game starts, players are secretly assigned roles
-   - Vampires know each other, Villagers don't
-
-3. **Night Phase**
-   - Vampires vote to eliminate a Villager
-   - Villagers wait (and hope they survive)
-
-4. **Day Phase**
-   - Discussion time: Players discuss who might be a Vampire
-   - Voting time: All players vote to eliminate a suspected Vampire
-
-5. **Win Conditions**
-   - Vampires win if they equal or outnumber Villagers
-   - Villagers win if they eliminate all Vampires
-
-## 🛠️ Technology Stack
-
-- **Frontend**: React Native + TypeScript
-- **Backend**: Node.js + Express + Socket.io
-- **Database**: Redis (session management)
-- **Real-time**: WebSocket (Socket.io)
-- **State Management**: Redux Toolkit (planned)
-
-## 📱 Supported Platforms
-
-- iOS 12.0+
-- Android 5.0+ (API 21+)
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## 📄 License
-
-This project is licensed under the ISC License.
-
-## 🎨 Design Credits
-
-- Dark vampire theme with red/black/white color scheme
-- Optimized for mobile gameplay
-- Fun and social experience focus
-
-## 🔮 Future Enhancements
-
-- Additional roles (Detective, Doctor, etc.)
-- Custom game modes
-- Player profiles and statistics
-- Voice chat integration
-- Tournament mode
-- AI players for practice
-
----
-
-**Enjoy hunting vampires (or being one)! 🦇**
+| Yer | İş |
+| --- | --- |
+| `src/game.ts` | Kurallar, evreler, süreler, kimin neyi görebileceği |
+| `src/narration.ts` | Anlatıcının cümleleri |
+| `src/server.ts` | Bağlantılar, odalar, QR |
+| `public/` | Telefon ve masa ekranı |
