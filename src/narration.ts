@@ -20,6 +20,12 @@ const was = (role: Role | null) => (role ? ` Rolü: ${ROLE_NAMES[role]}.` : ' Ro
 export const reveal = () =>
   'Köye hoş geldiniz. Telefonunuzu kendinize çevirin ve karta basılı tutup rolünüze bakın. Kimseye göstermeyin.';
 
+export const intro = () =>
+  'Güneş daha batmadı, vampirler henüz uyanmadı. Biraz konuşun, birbirinizi tartın. Hazır olan geceye geç düğmesine bassın.';
+
+export const runoff = (names: string[]) =>
+  `Oylar eşit çıktı: ${names.join(', ')}. Yalnızca bu kişiler arasında bir kez daha oy verin.`;
+
 export const night = (round: number, rng: Rng) =>
   (round === 1
     ? 'Köyde ilk gece. Kimse konuşmasın. '

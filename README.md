@@ -26,7 +26,7 @@ Arkadaşlarla aynı masada oynanan Vampir Köylü için otomatik anlatıcı. Anl
 
 4-20 kişi. Roller: Vampir, Köylü, Doktor, Gözcü, Soytarı.
 
-Köyü kuran kişi önce kuralları belirler: her rolden kaç kişi olacağı, tartışma, oylama ve gece süreleri, ölenin rolünün açıklanması, oyların açık ya da kapalı olması, ilk gecenin sakin geçmesi. Seçimler telefonunda saklanır, sonraki köy aynı ayarlarla açılır.
+Köyü kuran kişi önce kuralları belirler: her rolden kaç kişi olacağı, ilk geceden önceki tartışma, günlük tartışma, oylama ve gece süreleri, eşitlikte tekrar oylama, ölenin rolünün açıklanması, oyların açık ya da kapalı olması, ilk gecenin sakin geçmesi. Seçimler telefonunda saklanır, sonraki köy aynı ayarlarla açılır.
 
 Tablet, bilgisayar ya da televizyonda `/masa/KOD` açılırsa ortak ekran olur ve anlatımı o yapar.
 

@@ -21,11 +21,12 @@ const NIGHT_ASK = {
   gozcu: 'Kimin vampir olup olmadığını öğreneceksin?',
 };
 const PACES = [
-  ['Hızlı', { nightSeconds: 25, daySeconds: 90, voteSeconds: 30 }],
-  ['Normal', { nightSeconds: 40, daySeconds: 180, voteSeconds: 45 }],
-  ['Uzun', { nightSeconds: 60, daySeconds: 300, voteSeconds: 60 }],
+  ['Hızlı', { introSeconds: 60, nightSeconds: 25, daySeconds: 90, voteSeconds: 30 }],
+  ['Normal', { introSeconds: 120, nightSeconds: 40, daySeconds: 180, voteSeconds: 45 }],
+  ['Uzun', { introSeconds: 180, nightSeconds: 60, daySeconds: 300, voteSeconds: 60 }],
 ];
 const TIMES = {
+  introSeconds: [0, 30, 60, 90, 120, 180, 300, 420, 600, 900],
   daySeconds: [30, 60, 90, 120, 180, 240, 300, 420, 600, 900],
   voteSeconds: [15, 30, 45, 60, 90, 120, 180],
   nightSeconds: [15, 25, 40, 60, 90, 120],
@@ -87,7 +88,8 @@ socket.on('state', (s) => {
   const before = state;
   state = s;
   if (s.phase === 'reveal' && before?.phase !== 'reveal') seenRole = false;
-  if (s.phase !== lastPhase) {
+  const step = s.phase + (s.runoff ? '2' : '');
+  if (step !== lastPhase) {
     // Herkeste aynı titreşim: rol belli etmez.
     if (lastPhase) navigator.vibrate?.(s.phase === 'over' ? [80, 60, 80, 60, 200] : 120);
     window.scrollTo(0, 0);
@@ -100,7 +102,7 @@ socket.on('state', (s) => {
   }
   // Bir sonraki köy aynı ayarlarla açılsın.
   if (isHost() && s.phase === 'lobby') store.set('ayar', JSON.stringify(s.settings));
-  lastPhase = s.phase;
+  lastPhase = step;
   keepAwake();
   render();
 });
@@ -245,11 +247,13 @@ const screens = {
       <p class="not">Bu rollerle en az <b>${state.needed} kişi</b> gerekir.</p></div>
     <div class="ayar"><h3>Süreler</h3>
       <div class="tempo">${PACES.map(([name, t], i) => `<button data-do="pace" data-v="${i}" aria-pressed="${Object.keys(t).every((k) => t[k] === s[k])}">${name}</button>`).join('')}</div>
-      ${stepper('daySeconds', 'Tartışma', '')}
+      ${stepper('introSeconds', 'İlk tartışma', 'Vampirler uyanmadan önce')}
+      ${stepper('daySeconds', 'Tartışma', 'Her sabah')}
       ${stepper('voteSeconds', 'Oylama', '')}
       ${stepper('nightSeconds', 'Gece', '')}</div>
     <div class="ayar"><h3>Kurallar</h3>
       ${toggle('revealRoles', 'Ölenin rolü açıklansın', s.revealRoles ? 'Herkes ölenin ne olduğunu öğrenir' : 'Roller oyun sonuna kadar sır kalır')}
+      ${toggle('revote', 'Eşitlikte tekrar oylansın', s.revote ? 'Eşit kalanlar arasında bir kez daha oy verilir' : 'Eşitlikte kimse kovulmaz')}
       ${toggle('openVotes', 'Oylar açık olsun', s.openVotes ? 'Kimin kime oy verdiği sonuçla birlikte görünür' : 'Yalnızca oy sayıları görünür, kim kime verdi oyun sonunda açılır')}
       ${toggle('calmFirstNight', 'İlk gece kimse ölmesin', 'Kimse oyuna başlamadan elenmez')}</div>
     <div class="dock">${btn('setupDone', state.players.length > 1 ? 'Tamam, köye dön' : 'Tamam, arkadaşlarını çağır')}</div>`;
@@ -314,26 +318,31 @@ const screens = {
 
   day() {
     const need = Math.floor(state.acted.total / 2) + 1;
-    const text = 'Konuşun, sorun, savunun. Kim vampir?';
-    const v = village((p) => ({ sub: p.acted ? 'oylamaya hazır' : roleTag(p) }));
-    if (isTable) return `${head('Köy meydanı', text, true)}${v}`;
+    const intro = state.round === 0; // ilk geceden önceki tartışma
+    const title = intro ? 'Gün batmadan' : 'Köy meydanı';
+    const text = intro ? 'Vampirler henüz uyanmadı. Konuşun, birbirinizi tartın.' : 'Konuşun, sorun, savunun. Kim vampir?';
+    const v = village((p) => ({ sub: p.acted ? 'hazır' : roleTag(p) }));
+    if (isTable) return `${head(title, text, true)}${v}`;
     const me = state.me;
-    return `${head('Köy meydanı', text)}${v}
-    <div class="dock"><p>Oylama için ${state.acted.done} / ${need} kişi hazır</p>
-      ${me.alive ? (me.ready ? alt('ready', 'Vazgeç, biraz daha konuşalım') : btn('ready', 'Oylamaya geç')) : '<p>Hayaletsin, sus ve izle.</p>'}
+    return `${head(title, text)}${v}
+    <div class="dock"><p>${intro ? 'Gece' : 'Oylama'} için ${state.acted.done} / ${need} kişi hazır</p>
+      ${me.alive ? (me.ready ? alt('ready', 'Vazgeç, biraz daha konuşalım') : btn('ready', intro ? 'Geceye geç' : 'Oylamaya geç')) : '<p>Hayaletsin, sus ve izle.</p>'}
       ${isHost() ? `<div class="pair">${alt('extend', '30 saniye ekle')}${alt('next', 'Konuşmayı bitir')}</div>${hostTools('')}` : ''}</div>`;
   },
 
   vote() {
     const me = state.me;
+    const second = state.runoff;
+    const title = second ? 'İkinci oylama' : 'Oylama';
+    const can = (p) => !second || second.includes(p.id);
     if (isTable || !me.alive) {
-      return `${head('Oylama', isTable ? state.say.text : 'Hayaletler oy veremez.', isTable)}${village((p) => ({ sub: p.acted ? 'oy verdi' : roleTag(p) }))}
+      return `${head(title, isTable ? state.say.text : 'Hayaletler oy veremez.', isTable)}${village((p) => ({ cls: second && can(p) ? 'odak' : '', sub: p.acted ? 'oy verdi' : roleTag(p) }))}
         ${isTable ? '' : `<div class="dock"><p>${state.acted.done} / ${state.acted.total} kişi oy verdi</p>${hostTools('Oylamayı bitir')}</div>`}`;
     }
-    return `${head('Oylama', 'Kim köyden kovulsun? ' + (state.settings.openVotes ? 'Oylar sonuçla birlikte açılacak.' : 'Oyunu kimse görmeyecek.'))}
+    return `${head(title, (second ? `Oylar eşit çıktı: ${second.map(nameOf).join(', ')}. ` : '') + 'Kim köyden kovulsun? ' + (state.settings.openVotes ? 'Oylar sonuçla birlikte açılacak.' : 'Oyunu kimse görmeyecek.'))}
     ${village((p) => ({
-      act: p.alive && p.id !== me.id && !me.confirmed ? 'select' : '',
-      cls: me.pick === p.id ? 'secili' : '',
+      act: p.alive && p.id !== me.id && !me.confirmed && can(p) ? 'select' : '',
+      cls: me.pick === p.id ? 'secili' : second && can(p) ? 'odak' : '',
       sub: p.acted ? 'oy verdi' : p.id === me.id ? 'sen' : roleTag(p),
     }))}
     <div class="dock">${me.confirmed
@@ -344,7 +353,7 @@ const screens = {
   verdict() {
     return `${head('Karar', state.say.text, true)}
     ${village((p) => ({ cls: p.id === state.spotlight ? 'odak' : '', sub: tally(p.id) || roleTag(p) }))}
-    ${isTable ? '' : `${state.settings.openVotes ? `<h3>Kim kime oy verdi</h3>${ballots(state.votes)}` : '<p>Oylar kapalı. Kimin kime oy verdiği oyun sonunda açılır.</p>'}<div class="dock">${isHost() ? btn('next', 'Geceye geç') : '<p>Birazdan gece oluyor</p>'}</div>`}`;
+    ${isTable ? '' : `${state.settings.openVotes ? `<h3>Kim kime oy verdi</h3>${ballots(state.votes)}${state.firstVotes ? `<h3>İlk oylama (eşitlik)</h3>${ballots(state.firstVotes)}` : ''}` : '<p>Oylar kapalı. Kimin kime oy verdiği oyun sonunda açılır.</p>'}<div class="dock">${isHost() ? btn('next', 'Geceye geç') : '<p>Birazdan gece oluyor</p>'}</div>`}`;
   },
 
   over() {
@@ -374,7 +383,8 @@ function roundLog(r) {
   if (guarded.length) bits.push(`Doktorun koruduğu: ${guarded.map(nameOf).join(', ')}.`);
   if (r.checked.length) bits.push(`Gözcünün baktığı: ${r.checked.map(nameOf).join(', ')}.`);
   if (r.votes.length) bits.push(r.hanged ? `Gündüz kovulan: <b>${nameOf(r.hanged)}</b>.` : 'Gündüz kimse kovulmadı.');
-  return `<div class="gece"><b>${r.round}. gece</b><p>${bits.join(' ')}</p>${r.votes.length ? `<details><summary>Oyları göster</summary>${ballots(r.votes)}</details>` : ''}</div>`;
+  if (r.firstVotes) bits.push('Oylar eşit çıktığı için ikinci kez oylandı.');
+  return `<div class="gece"><b>${r.round}. gece</b><p>${bits.join(' ')}</p>${r.votes.length ? `<details><summary>Oyları göster</summary>${r.firstVotes ? `<b>İlk oylama</b>${ballots(r.firstVotes)}<b>İkinci oylama</b>` : ''}${ballots(r.votes)}</details>` : ''}</div>`;
 }
 function ghost(title) {
   return `${head(title, 'Artık hayaletsin. Rolleri görmek için üstteki Roller düğmesine basılı tut, ama kimseye belli etme.')}${village((p) => ({ sub: roleTag(p) }))}
@@ -384,6 +394,7 @@ function toggle(key, label, hint) {
   return `<button class="satir" role="switch" aria-checked="${state.settings[key]}" data-do="toggle" data-v="${key}"><span>${label}${hint ? `<small>${hint}</small>` : ''}</span><span class="salter"></span></button>`;
 }
 function clockText(sec) {
+  if (!sec) return 'Yok';
   if (sec < 60) return `${sec} sn`;
   return sec % 60 ? `${Math.floor(sec / 60)} dk ${sec % 60} sn` : `${sec / 60} dk`;
 }
@@ -405,10 +416,12 @@ function rulesSummary(n) {
     .filter(([c]) => c > 0).map(([c, name]) => `${c} ${name}`).join(', ');
   return `<ul class="oylar">
     <li><span>Roller</span><b>${n < state.needed ? `en az ${state.needed} kişi gerek` : who}</b></li>
+    <li><span>İlk tartışma</span><b>${s.introSeconds ? clockText(s.introSeconds) : 'yok'}</b></li>
     <li><span>Tartışma</span><b>${clockText(s.daySeconds)}</b></li>
     <li><span>Oylama</span><b>${clockText(s.voteSeconds)}</b></li>
     <li><span>Gece</span><b>en çok ${clockText(s.nightSeconds)}</b></li>
     <li><span>Ölenin rolü</span><b>${s.revealRoles ? 'açıklanır' : 'gizli kalır'}</b></li>
+    <li><span>Eşitlikte</span><b>${s.revote ? 'tekrar oylanır' : 'kimse kovulmaz'}</b></li>
     <li><span>Oylar</span><b>${s.openVotes ? 'açık' : 'kapalı'}</b></li>
     ${s.calmFirstNight ? '<li><span>İlk gece</span><b>kimse ölmez</b></li>' : ''}</ul>`;
 }
@@ -418,9 +431,10 @@ function coverVillage() {
 function howTo() {
   return `<details id="nasil"><summary>Nasıl oynanır?</summary><div>
     <ol><li>Herkes gizlice bir rol alır. Az sayıda kişi vampir, gerisi köylüdür.</li>
+    <li>İlk gece gelmeden önce kısa bir tartışma olur. Kimse ölmez, oy verilmez.</li>
     <li>Gece herkes telefonundan bir ev seçer. Köylüler de seçim yapar, böylece kimin ekrana dokunduğu bir şey anlatmaz.</li>
     <li>Sabah kimin öldüğü açıklanır. Yüz yüze tartışırsınız.</li>
-    <li>Herkes oy verir, en çok oyu alan köyden kovulur. Eşitlikte kimse gitmez.</li>
+    <li>Herkes oy verir, en çok oyu alan köyden kovulur. Eşitlikte ne olacağını köyü kuran seçer.</li>
     <li>Bütün vampirler giderse köy kazanır. Vampirler kalanların yarısına ulaşırsa vampirler kazanır.</li></ol>
     <dl>${Object.values(ROLES).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div></details>`;
 }
@@ -543,7 +557,7 @@ const actions = {
   pace: (d) => send('settings', PACES[d.v][1]),
   toggle: (d) => send('settings', { [d.v]: !state.settings[d.v] }),
   select: (d) => send('select', { target: d.id }),
-  next: () => send('next', { phase: state.phase }),
+  next: () => send('next', { step: state.say.id }),
 };
 for (const e of ['start', 'again', 'ready', 'confirm', 'extend']) actions[e] = () => send(e);
 

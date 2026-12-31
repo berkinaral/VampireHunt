@@ -7,7 +7,7 @@ function setup(roles: Role[], patch = {}) {
   const g = new Game('TEST', () => t, () => 0);
   const ps = roles.map((_, i) => g.addPlayer(`P${i}`));
   const host = ps[0].id;
-  g.updateSettings(host, patch);
+  g.updateSettings(host, { introSeconds: 0, revote: false, ...patch });
   g.start(host);
   ps.forEach((p, i) => { p.role = roles[i]; });
   const wait = (s: number) => { t += s * 1000; g.tick(); };
@@ -169,13 +169,57 @@ test('kapalı oylamada kimin oy verdiği gitmez, rol gizliyse açıklanmaz', () 
   assert.match(v.say.text, /sır olarak/);
 });
 
+test('ilk tartışma: geceden önce gelir, oylama yapılmadan geceye geçilir', () => {
+  const { g, ps, host, wait, toNight } = setup([V, K, K, K, K], { introSeconds: 60 });
+  toNight();
+  assert.equal(g.phase, 'day');
+  assert.equal(g.round, 0);
+  g.extend(host);
+  wait(80); assert.equal(g.phase, 'day');
+  for (const i of [1, 2, 3]) g.ready(ps[i].id);
+  assert.equal(g.phase, 'night');
+  assert.equal(g.round, 1);
+  assert.equal(ps.filter((p) => p.alive).length, 5);
+});
+
+test('eşitlikte ikinci oylama yalnızca eşit kalanlar arasında, bir kez yapılır', () => {
+  const { g, ps, host, wait, act, toNight, toVote } = setup([V, K, K, K, K, K], { revote: true, calmFirstNight: true });
+  toNight(); wait(60); toVote();
+  const step = g.viewFor(null).say.id;
+  act(0, 1); act(2, 1); act(1, 2); act(3, 2); act(4, BLANK); act(5, 3);
+  assert.equal(g.phase, 'vote');
+  assert.deepEqual(g.viewFor(null).runoff!.sort(), [ps[1].id, ps[2].id].sort());
+  assert.match(g.viewFor(null).say.text, /P1, P2/);
+  g.next(host, step); // eski ekrandan gelen ikinci dokunuş
+  assert.equal(g.phase, 'vote');
+  assert.throws(() => g.select(ps[0].id, ps[3].id), /eşit kalanlara/);
+  act(0, 1); act(2, 1); act(1, 2); act(3, 2); act(4, BLANK); act(5, BLANK);
+  assert.equal(g.phase, 'verdict', 'ikinci eşitlikte üçüncü oylama olmaz');
+  assert.ok(ps.every((p) => p.alive));
+  assert.equal(g.viewFor(null).firstVotes!.length, 6);
+  g.next(host); wait(60); // 2. gece: kimse seçmedi
+  toVote();
+  act(0, 1); act(2, 1); act(1, 2); act(3, 2); act(4, BLANK); act(5, BLANK);
+  assert.equal(g.viewFor(null).runoff!.length, 2);
+  act(0, 2); act(1, 2); act(3, 2); act(4, 2); act(5, 2); act(2, 1);
+  assert.equal(ps[2].alive, false);
+});
+
+test('bir kişi boş oylarla eşitse yeniden oylanmaz', () => {
+  const { g, ps, wait, act, toNight, toVote } = setup([V, K, K, K], { revote: true, calmFirstNight: true });
+  toNight(); wait(60); toVote();
+  act(0, 1); act(2, 1); act(1, BLANK); act(3, BLANK);
+  assert.equal(g.phase, 'verdict');
+  assert.ok(ps[1].alive);
+});
+
 test('2000 rastgele oyun hatasız biter', () => {
   const wins: Record<string, number> = {};
   for (let n = 0; n < 2000; n++) {
     let t = 0;
     const g = new Game('TEST', () => t);
     const ps = [g.addPlayer('P0')];
-    g.updateSettings(ps[0].id, { soytari: n % 3, vampires: n % 5, doktor: n % 4, gozcu: (n >> 2) % 4, calmFirstNight: n % 3 === 0 });
+    g.updateSettings(ps[0].id, { soytari: n % 3, vampires: n % 5, doktor: n % 4, gozcu: (n >> 2) % 4, calmFirstNight: n % 3 === 0, introSeconds: n % 2 ? 60 : 0, revote: n % 5 < 3 });
     const count = Math.max(g.playersNeeded(), 4 + (n % 17));
     while (ps.length < count) ps.push(g.addPlayer(`P${ps.length}`));
     g.start(ps[0].id);

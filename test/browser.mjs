@@ -82,6 +82,10 @@ try {
   assert.equal(vamps.length, 2);
   const tap = (i, target) => pages[i].locator('button.ev', { hasText: NAMES[target] }).click();
 
+  await phase(host, 'day');
+  await host.getByText('Vampirler henüz uyanmadı').waitFor();
+  await shot(host, '05b-ilk-tartisma');
+  await host.click('[data-do=next]');
   await phase(host, 'night');
   // Ekran yenilense de oyuncu yerine döner
   await pages[villager].reload();
@@ -109,6 +113,18 @@ try {
   await host.click('[data-do=next]');
   await phase(host, 'vote');
   const alive = [...pages.keys()].filter((i) => i !== villager);
+  // İlk tur 3-3 eşit, sonra yalnızca iki aday arasında ikinci oylama
+  for (const i of alive) {
+    const [a, b] = [vamps[0], seer];
+    const others = alive.filter((x) => x !== a && x !== b);
+    await tap(i, i === a ? b : i === b ? a : others.indexOf(i) % 2 ? a : b);
+    await pages[i].locator('[data-do=confirm]:not([disabled])').click();
+  }
+  if (await pages[alive[0]].locator('h2', { hasText: 'İkinci oylama' }).waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+    console.log('ikinci oylama denendi');
+    assert.equal(await pages[doc].locator('button.ev').count(), 2);
+    await shot(table, '13a-masa-ikinci');
+  } else throw new Error('ikinci oylama açılmadı');
   for (const i of alive) {
     await tap(i, i === vamps[0] ? seer : vamps[0]);
     if (i === alive[1]) await shot(pages[i], '09-oy');

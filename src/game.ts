@@ -16,11 +16,13 @@ export interface Settings {
   doktor: number;
   gozcu: number;
   soytari: number;
+  introSeconds: number; // ilk geceden önceki tartışma, 0 = yok
   nightSeconds: number;
   daySeconds: number;
   voteSeconds: number;
   revealRoles: boolean; // ölenin rolü açıklansın mı
   calmFirstNight: boolean; // ilk gece kimse ölmesin
+  revote: boolean; // eşitlikte, eşit kalanlar arasında bir kez daha oylansın mı
   openVotes: boolean; // kimin kime oy verdiği oyun sürerken görünsün mü
 }
 
@@ -41,13 +43,16 @@ interface Player {
   hits: number; // isabet edenler
 }
 
+interface Vote { voter: string; target: string | null }
+
 interface RoundLog {
   round: number;
   bitten: string | null;
   protected: string[];
   checked: string[];
   died: string | null;
-  votes: { voter: string; target: string | null }[];
+  firstVotes: Vote[] | null; // eşitlik çıkıp yeniden oylandıysa ilk oylar
+  votes: Vote[];
   hanged: string | null;
 }
 
@@ -58,7 +63,7 @@ export const BLANK = 'bos';
 /** Muhtarın değiştirebildiği sayılar: [en az, en çok]. */
 const LIMITS = {
   vampires: [0, 6], doktor: [0, 3], gozcu: [0, 3], soytari: [0, 2],
-  nightSeconds: [15, 120], daySeconds: [30, 900], voteSeconds: [15, 180],
+  introSeconds: [0, 900], nightSeconds: [15, 120], daySeconds: [30, 900], voteSeconds: [15, 180],
 } as const;
 const REVEAL_SECONDS = 60;
 const DAWN_SECONDS = 14;
@@ -85,11 +90,13 @@ export class Game {
     doktor: 1,
     gozcu: 1,
     soytari: 0,
+    introSeconds: 120,
     nightSeconds: 40,
     daySeconds: 180,
     voteSeconds: 45,
     revealRoles: true,
     calmFirstNight: false,
+    revote: true,
     openVotes: true,
   };
   winner: Winner | null = null;
@@ -100,6 +107,7 @@ export class Game {
   private narration = { id: 0, text: '' };
   private spotlight: string | null = null; // şafakta/kararda öne çıkan oyuncu
   private log: RoundLog[] = [];
+  private runoff: string[] | null = null; // ikinci oylamanın adayları
 
   constructor(
     readonly code: string,
@@ -152,6 +160,7 @@ export class Game {
       if (p.alive) {
         p.alive = false;
         this.spotlight = p.id;
+        if (this.runoff) this.runoff = this.runoff.filter((x) => x !== id);
         for (const q of this.players) if (q.pick === id) { q.pick = null; q.confirmed = false; }
         if (!this.finishIfWon()) this.advanceIfDone();
       }
@@ -175,7 +184,7 @@ export class Game {
       const v = patch?.[k];
       if (Number.isInteger(v)) s[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v!));
     }
-    for (const k of ['revealRoles', 'calmFirstNight', 'openVotes'] as const) {
+    for (const k of ['revealRoles', 'calmFirstNight', 'revote', 'openVotes'] as const) {
       if (typeof patch?.[k] === 'boolean') s[k] = patch[k]!;
     }
   }
@@ -212,6 +221,8 @@ export class Game {
 
     this.round = 0;
     this.log = [];
+    this.runoff = null;
+    this.spotlight = null;
     this.winner = null;
     this.enter('reveal', REVEAL_SECONDS, say.reveal());
   }
@@ -248,6 +259,7 @@ export class Game {
     if (!t || !t.alive) throw new GameError('Bu kişi seçilemez.');
     if (this.phase === 'vote') {
       if (t === p) throw new GameError('Kendine oy veremezsin.');
+      if (this.runoff && !this.runoff.includes(t.id)) throw new GameError('Yalnızca eşit kalanlara oy verebilirsin.');
     } else if (p.role === 'doktor') {
       if (t.id === p.lastProtected) throw new GameError('Aynı kişiyi üst üste iki gece koruyamazsın.');
     } else if (t === p) {
@@ -275,8 +287,10 @@ export class Game {
   }
 
   /** Muhtar beklemeden sonraki evreye geçirir. */
-  next(by: string): void {
+  next(by: string, step?: number): void {
     this.requireHost(by);
+    // Çift dokunuşta iki evre birden atlanmasın.
+    if (step !== undefined && step !== this.narration.id) return;
     this.advance();
   }
 
@@ -317,6 +331,10 @@ export class Game {
   private advance(): void {
     switch (this.phase) {
       case 'reveal':
+        if (!this.settings.introSeconds) return this.beginNight();
+        // Henüz gece olmadı (round 0): bu tartışma oylamaya değil geceye bağlanır.
+        this.clearPicks();
+        return this.enter('day', this.settings.introSeconds, say.intro());
       case 'verdict':
         return this.beginNight();
       case 'night':
@@ -325,6 +343,7 @@ export class Game {
         for (const p of this.players) p.ready = false;
         return this.enter('day', this.settings.daySeconds, say.day(this.rng));
       case 'day':
+        if (this.round === 0) return this.beginNight();
         this.clearPicks();
         return this.enter('vote', this.settings.voteSeconds, say.vote(this.rng));
       case 'vote':
@@ -335,8 +354,9 @@ export class Game {
   private beginNight(): void {
     this.round++;
     this.spotlight = null;
+    this.runoff = null;
     this.clearPicks();
-    this.log.push({ round: this.round, bitten: null, protected: [], checked: [], died: null, votes: [], hanged: null });
+    this.log.push({ round: this.round, bitten: null, protected: [], checked: [], died: null, firstVotes: null, votes: [], hanged: null });
     this.enter('night', this.settings.nightSeconds, say.night(this.round, this.rng));
   }
 
@@ -381,12 +401,24 @@ export class Game {
       voter: p.id,
       target: p.confirmed && p.pick !== BLANK ? p.pick : null,
     }));
-    for (const v of log.votes) {
-      const p = this.find(v.voter)!;
-      if (p.role !== 'vampir') this.scoreGuess(p, v.target);
+    // İkinci oylamada adaylar kısıtlı, tahmin sayılmaz.
+    if (!this.runoff) {
+      for (const v of log.votes) {
+        const p = this.find(v.voter)!;
+        if (p.role !== 'vampir') this.scoreGuess(p, v.target);
+      }
     }
     // En çok oyu tek başına alan asılır. Boş oylar da bir aday gibi yarışır.
-    const top = this.mostPicked(log.votes.map((v) => v.target ?? BLANK), false);
+    const cast = log.votes.map((v) => v.target ?? BLANK);
+    const tied = this.leaders(cast).filter((id) => id !== BLANK);
+    if (tied.length > 1 && this.settings.revote && !this.runoff) {
+      log.firstVotes = log.votes;
+      log.votes = [];
+      this.runoff = tied;
+      this.clearPicks();
+      return this.enter('vote', this.settings.voteSeconds, say.runoff(tied.map((id) => this.find(id)!.name)));
+    }
+    const top = this.mostPicked(cast, false);
     const hanged = this.find(top);
     if (hanged) {
       hanged.alive = false;
@@ -457,6 +489,8 @@ export class Game {
         : this.settings.openVotes ? log.votes
         // Kapalı oylamada yalnızca sayılar: oy veren gizli, sıra da ipucu vermez.
         : log.votes.map((v) => ({ voter: null, target: v.target })).sort((a, b) => String(a.target).localeCompare(String(b.target))),
+      runoff: this.phase === 'vote' ? this.runoff : null,
+      firstVotes: this.phase === 'verdict' && this.settings.openVotes ? log.firstVotes : null,
       winner: this.winner,
       history: over ? this.log : null,
       bestNose: over ? this.bestNose() : null,
@@ -518,12 +552,16 @@ export class Game {
 
   /** En çok geçen kimlik. Eşitlikte: tieRandom ise kura, değilse kimse. */
   private mostPicked(ids: string[], tieRandom: boolean): string | null {
+    const top = this.leaders(ids);
+    if (top.length === 1) return top[0];
+    return top.length && tieRandom ? top[Math.floor(this.rng() * top.length)] : null;
+  }
+
+  private leaders(ids: string[]): string[] {
     const count = new Map<string, number>();
     for (const i of ids) count.set(i, (count.get(i) ?? 0) + 1);
     const max = Math.max(0, ...count.values());
-    const top = [...count].filter(([, c]) => c === max).map(([i]) => i);
-    if (top.length === 1) return top[0];
-    return top.length && tieRandom ? top[Math.floor(this.rng() * top.length)] : null;
+    return [...count].filter(([, c]) => c === max).map(([i]) => i);
   }
 
   private shuffle<T>(a: T[]): void {

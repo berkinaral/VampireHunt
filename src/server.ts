@@ -180,10 +180,7 @@ io.on('connection', (socket) => {
   onPlay('select', (g, id, d) => g.select(id, d.target));
   onPlay('confirm', (g, id) => g.confirm(id));
   onPlay('extend', (g, id) => g.extend(id));
-  onPlay('next', (g, id, d) => {
-    // Çift dokunuşta iki evre birden atlanmasın.
-    if (d.phase === g.phase) g.next(id);
-  });
+  onPlay('next', (g, id, d) => g.next(id, Number(d.step)));
   onPlay('kick', (g, id, d) => {
     g.kick(id, String(d.target));
     evictRemoved(g);
